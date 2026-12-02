@@ -17,7 +17,7 @@ app.use(
 );
 app.use(
   cors({
-    origin: env.corsOrigin === "*" ? true : env.corsOrigin.split(","),
+    origin: env.corsOrigin,
     credentials: true,
   })
 );

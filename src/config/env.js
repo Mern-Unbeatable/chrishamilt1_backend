@@ -10,6 +10,23 @@ for (const key of required) {
   }
 }
 
+const allowedCorsOrigins = String(
+  process.env.CORS_ORIGIN ||
+    "https://tradersinloop.co.uk,https://www.tradersinloop.co.uk,http://localhost:5173"
+)
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/$/, ""))
+  .filter(Boolean);
+
+const corsOrigin = (origin, callback) => {
+  if (!origin) return callback(null, true);
+  const normalized = origin.replace(/\/$/, "");
+  if (allowedCorsOrigins.includes("*") || allowedCorsOrigins.includes(normalized)) {
+    return callback(null, true);
+  }
+  return callback(null, false);
+};
+
 module.exports = {
   port: Number(process.env.PORT) || 3000,
   nodeEnv: process.env.NODE_ENV || "development",
@@ -18,7 +35,8 @@ module.exports = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || "200d",
   jwtRememberExpiresIn: process.env.JWT_REMEMBER_EXPIRES_IN || "200d",
   bcryptSaltRounds: Number(process.env.BCRYPT_SALT_ROUNDS) || 10,
-  corsOrigin: process.env.CORS_ORIGIN || "*",
+  corsOrigin,
+  allowedCorsOrigins,
   publicBaseUrl:
     process.env.PUBLIC_BASE_URL || "https://api.tradersinloop.co.uk",
   frontendUrl: process.env.FRONTEND_URL || "https://tradersinloop.co.uk",
