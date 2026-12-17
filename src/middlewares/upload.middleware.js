@@ -63,4 +63,11 @@ const uploadProfileImage = (req, res, next) => {
   });
 };
 
-module.exports = { uploadJobImages, uploadProfileImage, uploadDir };
+const uploadBadgeImage = (req, res, next) => {
+  upload.single("image")(req, res, (err) => {
+    if (err) return next(err);
+    next();
+  });
+};
+
+module.exports = { uploadJobImages, uploadProfileImage, uploadBadgeImage, uploadDir };

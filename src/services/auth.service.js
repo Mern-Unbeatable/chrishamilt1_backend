@@ -5,6 +5,7 @@ const { hashPassword, comparePassword } = require("../utils/password");
 const { signToken } = require("../utils/jwt");
 const { splitFullName, sanitizeUser } = require("../utils/user");
 const { sendPasswordResetOtp } = require("./mail.service");
+const { listForTradesman } = require("./badge.service");
 
 const RESET_OTP_MINUTES = 10;
 
@@ -159,7 +160,11 @@ const getMe = async (userId) => {
     throw new ApiError(404, "Account not found");
   }
 
-  return sanitizeUser(user);
+  const safe = sanitizeUser(user);
+  if (user.role === "TRADESMAN") {
+    safe.badges = await listForTradesman(user.id);
+  }
+  return safe;
 };
 
 module.exports = { register, login, forgotPassword, verifyOtp, resetPassword, getMe };

@@ -31,6 +31,7 @@ npm run dev
 | `conversationId` | *(copy after starting a chat)* |
 | `packageId` | *(copy from GET packages)* |
 | `tokenRuleId` | *(copy from GET admin token-rules)* |
+| `badgeId` | *(copy after admin creates a badge)* |
 
 3. For every protected request:
    - **Authorization** → Type: `Bearer Token`
@@ -58,6 +59,7 @@ Authorization: Bearer {{userToken}}
 9. User leaves a review → tradesman replies
 10. Open chat (quote already created a conversation) → user and tradesman send messages
 11. Check dashboard, bookings, my jobs, admin lists
+12. Admin creates badges → tradesman selects multiple → see `POSTMAN_BADGES.md`
 
 ---
 
@@ -1422,8 +1424,8 @@ PUT {{baseUrl}}/api/admin/settings/contact
 |---|---|
 | Anyone | Welcome, health, browse jobs, list categories, public reviews |
 | USER | Post jobs, view own quotes, hire, bookings, review, chat with tradesman |
-| TRADESMAN | Buy tokens, view job details (deducts tokens once), quote, my quotes, my jobs, dashboard, earnings, reply to reviews, chat with customer |
-| ADMIN | Dashboard, categories, customers/tradesmen, token packages, token rules, footer contact, suspend, delete user, grant tokens, view chats |
+| TRADESMAN | Buy tokens, view job details (deducts tokens once), quote, my quotes, my jobs, dashboard, earnings, reply to reviews, chat with customer, select profile badges |
+| ADMIN | Dashboard, categories, customers/tradesmen, token packages, token rules, footer contact, badges, suspend, delete user, grant tokens, view chats |
 
 ---
 

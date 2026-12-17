@@ -5,6 +5,7 @@ const adminController = require("../controllers/admin.controller");
 const packageController = require("../controllers/package.controller");
 const tokenRuleController = require("../controllers/tokenRule.controller");
 const settingsController = require("../controllers/settings.controller");
+const badgeController = require("../controllers/badge.controller");
 const { authenticate } = require("../middlewares/auth.middleware");
 const { authorize } = require("../middlewares/role.middleware");
 const { validate } = require("../middlewares/validate.middleware");
@@ -20,6 +21,13 @@ const {
   ruleIdValidator,
 } = require("../middlewares/validators/tokenRule.validator");
 const { updateContactValidator } = require("../middlewares/validators/settings.validator");
+const {
+  createBadgeValidator,
+  updateBadgeValidator,
+  badgeIdValidator,
+} = require("../middlewares/validators/badge.validator");
+const { uploadBadgeImage } = require("../middlewares/upload.middleware");
+const { parseBadgeForm } = require("../middlewares/parseJobForm.middleware");
 
 const router = express.Router();
 
@@ -117,6 +125,30 @@ router.put(
   updateContactValidator,
   validate,
   settingsController.updateContact
+);
+
+router.get("/badges", badgeController.listBadges);
+router.post(
+  "/badges",
+  uploadBadgeImage,
+  parseBadgeForm,
+  createBadgeValidator,
+  validate,
+  badgeController.createBadge
+);
+router.put(
+  "/badges/:id",
+  uploadBadgeImage,
+  parseBadgeForm,
+  updateBadgeValidator,
+  validate,
+  badgeController.updateBadge
+);
+router.delete(
+  "/badges/:id",
+  badgeIdValidator,
+  validate,
+  badgeController.deleteBadge
 );
 
 module.exports = router;

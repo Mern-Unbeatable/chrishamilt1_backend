@@ -3,6 +3,7 @@ const ApiError = require("../utils/apiError");
 const { hashPassword, comparePassword } = require("../utils/password");
 const { splitFullName, sanitizeUser, toNumber, isPrimaryAdmin } = require("../utils/user");
 const { serializeProfile } = require("../utils/serialize");
+const { listForTradesman } = require("./badge.service");
 
 const PROFILE_FIELDS = [
   "fullName",
@@ -207,9 +208,11 @@ const getTradesmanById = async (id) => {
   ]);
 
   const safe = sanitizeUser(user);
+  const badges = await listForTradesman(id);
 
   return {
     ...safe,
+    badges,
     tradesmanProfile: serializeProfile(safe.tradesmanProfile),
     stats: {
       tokenBalance: safe.tokenBalance || 0,

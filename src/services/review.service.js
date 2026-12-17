@@ -2,6 +2,7 @@ const prisma = require("../config/prisma");
 const ApiError = require("../utils/apiError");
 const { toNumber } = require("../utils/user");
 const { serializeProfile } = require("../utils/serialize");
+const { listForTradesman } = require("./badge.service");
 
 const reviewInclude = {
   reviewer: {
@@ -139,12 +140,15 @@ const listTradesmanReviews = async (tradesmanId, query = {}) => {
     distribution[row.rating] = row._count.rating;
   });
 
+  const badges = await listForTradesman(tradesmanId);
+
   return {
     summary: {
       averageRating: toNumber(tradesman.tradesmanProfile?.averageRating) || 0,
       totalReviews: tradesman.tradesmanProfile?.totalReviews || total,
       distribution,
       profile: serializeProfile(tradesman.tradesmanProfile),
+      badges,
     },
     reviews: reviews.map(serializeReview),
     total,
