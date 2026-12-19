@@ -2,6 +2,7 @@ const express = require("express");
 const tradesmanController = require("../controllers/tradesman.controller");
 const packageController = require("../controllers/package.controller");
 const badgeController = require("../controllers/badge.controller");
+const portfolioController = require("../controllers/portfolio.controller");
 const { authenticate } = require("../middlewares/auth.middleware");
 const { authorize } = require("../middlewares/role.middleware");
 const { validate } = require("../middlewares/validate.middleware");
@@ -13,6 +14,9 @@ const {
   badgeIdValidator,
   addBadgesValidator,
 } = require("../middlewares/validators/badge.validator");
+const { photoIdValidator } = require("../middlewares/validators/portfolio.validator");
+const { uploadPortfolioImages } = require("../middlewares/upload.middleware");
+const { parsePortfolioForm } = require("../middlewares/parseJobForm.middleware");
 
 const router = express.Router();
 
@@ -40,6 +44,19 @@ router.delete(
   badgeIdValidator,
   validate,
   badgeController.removeBadge
+);
+router.get("/portfolio", portfolioController.listMine);
+router.post(
+  "/portfolio",
+  uploadPortfolioImages,
+  parsePortfolioForm,
+  portfolioController.uploadPhotos
+);
+router.delete(
+  "/portfolio/:id",
+  photoIdValidator,
+  validate,
+  portfolioController.deletePhoto
 );
 router.patch(
   "/jobs/:id/status",

@@ -46,7 +46,7 @@ const imageFilter = (req, file, cb) => {
 const upload = multer({
   storage,
   fileFilter: imageFilter,
-  limits: { fileSize: 5 * 1024 * 1024, files: 10 },
+  limits: { fileSize: 5 * 1024 * 1024, files: 12 },
 });
 
 const uploadJobImages = (req, res, next) => {
@@ -70,4 +70,17 @@ const uploadBadgeImage = (req, res, next) => {
   });
 };
 
-module.exports = { uploadJobImages, uploadProfileImage, uploadBadgeImage, uploadDir };
+const uploadPortfolioImages = (req, res, next) => {
+  upload.array("images", 12)(req, res, (err) => {
+    if (err) return next(err);
+    next();
+  });
+};
+
+module.exports = {
+  uploadJobImages,
+  uploadProfileImage,
+  uploadBadgeImage,
+  uploadPortfolioImages,
+  uploadDir,
+};

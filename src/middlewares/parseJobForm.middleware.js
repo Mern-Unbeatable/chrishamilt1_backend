@@ -43,6 +43,11 @@ const parseBadgeForm = (req, res, next) => {
   next();
 };
 
+const parsePortfolioForm = (req, res, next) => {
+  attachUploadedImages(req);
+  next();
+};
+
 const parseQuoteForm = (req, res, next) => {
   if (req.body.materialsIncluded !== undefined) {
     req.body.materialsIncluded = parseBoolean(req.body.materialsIncluded);
@@ -51,4 +56,10 @@ const parseQuoteForm = (req, res, next) => {
   next();
 };
 
-module.exports = { parseJobForm, parseQuoteForm, parseProfileForm, parseBadgeForm };
+module.exports = {
+  parseJobForm,
+  parseQuoteForm,
+  parseProfileForm,
+  parseBadgeForm,
+  parsePortfolioForm,
+};

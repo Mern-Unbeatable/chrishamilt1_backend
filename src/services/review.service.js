@@ -3,6 +3,7 @@ const ApiError = require("../utils/apiError");
 const { toNumber } = require("../utils/user");
 const { serializeProfile } = require("../utils/serialize");
 const { listForTradesman } = require("./badge.service");
+const { listByTradesman } = require("./portfolio.service");
 
 const reviewInclude = {
   reviewer: {
@@ -140,7 +141,10 @@ const listTradesmanReviews = async (tradesmanId, query = {}) => {
     distribution[row.rating] = row._count.rating;
   });
 
-  const badges = await listForTradesman(tradesmanId);
+  const [badges, portfolio] = await Promise.all([
+    listForTradesman(tradesmanId),
+    listByTradesman(tradesmanId),
+  ]);
 
   return {
     summary: {
@@ -149,6 +153,7 @@ const listTradesmanReviews = async (tradesmanId, query = {}) => {
       distribution,
       profile: serializeProfile(tradesman.tradesmanProfile),
       badges,
+      portfolio,
     },
     reviews: reviews.map(serializeReview),
     total,

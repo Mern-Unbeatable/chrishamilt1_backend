@@ -90,6 +90,7 @@ model User {
   tokenUsages            TokenUsage[]
   earnings               Earning[]
   selectedBadges         TradesmanBadge[]
+  portfolioPhotos        TradesmanPortfolio[]
 
   @@index([role])
   @@index([status])
@@ -142,6 +143,17 @@ model TradesmanBadge {
   @@index([tradesmanId])
   @@index([badgeId])
   @@map("tradesman_badges")
+}
+
+model TradesmanPortfolio {
+  id          String   @id @default(uuid())
+  tradesmanId String
+  tradesman   User     @relation(fields: [tradesmanId], references: [id], onDelete: Cascade)
+  image       String
+  createdAt   DateTime @default(now())
+
+  @@index([tradesmanId])
+  @@map("tradesman_portfolio")
 }
 
 model Warehouse {

@@ -4,6 +4,7 @@ const { hashPassword, comparePassword } = require("../utils/password");
 const { splitFullName, sanitizeUser, toNumber, isPrimaryAdmin } = require("../utils/user");
 const { serializeProfile } = require("../utils/serialize");
 const { listForTradesman } = require("./badge.service");
+const { listByTradesman } = require("./portfolio.service");
 
 const PROFILE_FIELDS = [
   "fullName",
@@ -208,11 +209,15 @@ const getTradesmanById = async (id) => {
   ]);
 
   const safe = sanitizeUser(user);
-  const badges = await listForTradesman(id);
+  const [badges, portfolio] = await Promise.all([
+    listForTradesman(id),
+    listByTradesman(id),
+  ]);
 
   return {
     ...safe,
     badges,
+    portfolio,
     tradesmanProfile: serializeProfile(safe.tradesmanProfile),
     stats: {
       tokenBalance: safe.tokenBalance || 0,

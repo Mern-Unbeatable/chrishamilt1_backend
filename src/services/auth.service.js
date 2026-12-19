@@ -6,6 +6,7 @@ const { signToken } = require("../utils/jwt");
 const { splitFullName, sanitizeUser } = require("../utils/user");
 const { sendPasswordResetOtp } = require("./mail.service");
 const { listForTradesman } = require("./badge.service");
+const { listByTradesman } = require("./portfolio.service");
 
 const RESET_OTP_MINUTES = 10;
 
@@ -163,6 +164,7 @@ const getMe = async (userId) => {
   const safe = sanitizeUser(user);
   if (user.role === "TRADESMAN") {
     safe.badges = await listForTradesman(user.id);
+    safe.portfolio = await listByTradesman(user.id);
   }
   return safe;
 };

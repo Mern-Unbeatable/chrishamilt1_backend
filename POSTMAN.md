@@ -60,6 +60,7 @@ Authorization: Bearer {{userToken}}
 10. Open chat (quote already created a conversation) → user and tradesman send messages
 11. Check dashboard, bookings, my jobs, admin lists
 12. Admin creates badges → tradesman selects multiple → see `POSTMAN_BADGES.md`
+13. Tradesman uploads portfolio photos → anyone can view → see `POSTMAN_PORTFOLIO.md`
 
 ---
 
