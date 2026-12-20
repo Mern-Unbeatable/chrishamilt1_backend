@@ -3,6 +3,11 @@ const ApiError = require("../utils/apiError");
 const { hashPassword, comparePassword } = require("../utils/password");
 const { splitFullName, sanitizeUser, toNumber, isPrimaryAdmin } = require("../utils/user");
 const { serializeProfile } = require("../utils/serialize");
+const {
+  normalizeAddressFields,
+  composeAddress,
+  attachAddressParts,
+} = require("../utils/address");
 const { listForTradesman } = require("./badge.service");
 const { listByTradesman } = require("./portfolio.service");
 
@@ -11,6 +16,8 @@ const PROFILE_FIELDS = [
   "firstName",
   "lastName",
   "phoneNumber",
+  "houseNumber",
+  "streetName",
   "address",
   "region",
   "city",
@@ -24,6 +31,33 @@ const updateProfile = async (userId, payload) => {
   PROFILE_FIELDS.forEach((key) => {
     if (payload[key] !== undefined) data[key] = payload[key];
   });
+
+  const addressTouched = [
+    "houseNumber",
+    "streetName",
+    "city",
+    "county",
+    "region",
+    "postcode",
+    "zipCode",
+    "address",
+  ].some((key) => payload[key] !== undefined);
+
+  if (addressTouched) {
+    const current = await prisma.user.findUnique({ where: { id: userId } });
+    const merged = normalizeAddressFields({
+      houseNumber: payload.houseNumber ?? current.houseNumber,
+      streetName: payload.streetName ?? current.streetName,
+      city: payload.city ?? current.city,
+      county: payload.county ?? payload.region ?? current.region,
+      postcode: payload.postcode ?? payload.zipCode ?? current.zipCode,
+      address: payload.address ?? current.address,
+    });
+    Object.assign(data, merged);
+    if (!data.address) {
+      data.address = composeAddress(merged) || current.address;
+    }
+  }
 
   if (data.email) {
     const taken = await prisma.user.findFirst({
@@ -45,12 +79,36 @@ const updateProfile = async (userId, payload) => {
     data.fullName = `${firstName} ${lastName}`.trim();
   }
 
-  const user = await prisma.user.update({
-    where: { id: userId },
-    data,
-    include: { tradesmanProfile: true, warehouses: true },
-  });
+  const houseNumber = data.houseNumber;
+  const streetName = data.streetName;
+  const updateData = { ...data };
+  delete updateData.county;
+  delete updateData.postcode;
 
+  let user;
+  try {
+    user = await prisma.user.update({
+      where: { id: userId },
+      data: updateData,
+      include: { tradesmanProfile: true, warehouses: true },
+    });
+  } catch {
+    delete updateData.houseNumber;
+    delete updateData.streetName;
+    user = await prisma.user.update({
+      where: { id: userId },
+      data: updateData,
+      include: { tradesmanProfile: true, warehouses: true },
+    });
+    await prisma.$executeRaw`
+      UPDATE users
+      SET "houseNumber" = ${houseNumber ?? null},
+          "streetName" = ${streetName ?? null}
+      WHERE id = ${userId}
+    `;
+  }
+
+  user = await attachAddressParts(prisma, user);
   return sanitizeUser(user);
 };
 

@@ -4,7 +4,25 @@ const registerValidator = [
   body("fullName").trim().notEmpty().withMessage("Full name is required"),
   body("email").trim().isEmail().withMessage("A valid email is required").normalizeEmail(),
   body("phoneNumber").trim().notEmpty().withMessage("Phone number is required"),
-  body("address").trim().notEmpty().withMessage("Address is required"),
+  body("houseNumber").optional().trim(),
+  body("streetName").optional().trim(),
+  body("city").optional().trim(),
+  body("county").optional().trim(),
+  body("postcode").optional().trim(),
+  body("address").optional().trim(),
+  body().custom((_, { req }) => {
+    const houseNumber = String(req.body.houseNumber || "").trim();
+    const streetName = String(req.body.streetName || "").trim();
+    const city = String(req.body.city || "").trim();
+    const county = String(req.body.county || req.body.region || "").trim();
+    const postcode = String(req.body.postcode || req.body.zipCode || "").trim();
+    const address = String(req.body.address || "").trim();
+    const hasSplit = houseNumber && streetName && city && county && postcode;
+    if (hasSplit || address) return true;
+    throw new Error(
+      "Please provide flat/house no, street name, city, county, and postcode"
+    );
+  }),
   body("password")
     .isLength({ min: 8 })
     .withMessage("Password must be at least 8 characters"),
@@ -61,10 +79,14 @@ const updateProfileValidator = [
   body("firstName").optional().trim(),
   body("lastName").optional().trim(),
   body("phoneNumber").optional().trim().notEmpty().withMessage("Phone number cannot be empty"),
+  body("houseNumber").optional().trim().notEmpty().withMessage("Flat / house no cannot be empty"),
+  body("streetName").optional().trim().notEmpty().withMessage("Street name cannot be empty"),
   body("address").optional().trim().notEmpty().withMessage("Address cannot be empty"),
   body("region").optional().trim(),
+  body("county").optional().trim(),
   body("city").optional().trim(),
   body("zipCode").optional().trim(),
+  body("postcode").optional().trim(),
   body("profileImage").optional().isString(),
   body("email").optional().isEmail().withMessage("A valid email is required").normalizeEmail(),
 ];

@@ -60,6 +60,8 @@ model User {
   lastName     String?
   email        String        @unique
   phoneNumber  String
+  houseNumber  String?
+  streetName   String?
   address      String
   region       String?
   city         String?

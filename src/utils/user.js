@@ -20,6 +20,10 @@ const sanitizeUser = (user) => {
   const { password, passwordResetToken, passwordResetExpires, ...safe } = user;
   return {
     ...safe,
+    houseNumber: user.houseNumber || "",
+    streetName: user.streetName || "",
+    county: user.region || "",
+    postcode: user.zipCode || "",
     isPrimaryAdmin: isPrimaryAdmin(user),
   };
 };

@@ -116,7 +116,11 @@ POST {{baseUrl}}/api/auth/register
   "fullName": "Sarah Morrison",
   "email": "sarah@test.com",
   "phoneNumber": "+44 7911 234 567",
-  "address": "Kensington, London",
+  "houseNumber": "14",
+  "streetName": "Holland Street",
+  "city": "London",
+  "county": "Greater London",
+  "postcode": "W8 4LT",
   "password": "Password1",
   "role": "USER"
 }
@@ -132,7 +136,11 @@ Save `data.user.id` → `userId`
   "fullName": "Daniel Hughes",
   "email": "daniel@test.com",
   "phoneNumber": "+44 7700 900123",
-  "address": "Manchester, UK",
+  "houseNumber": "2",
+  "streetName": "Deansgate",
+  "city": "Manchester",
+  "county": "Greater Manchester",
+  "postcode": "M3 2BW",
   "password": "Password1",
   "role": "TRADESMAN"
 }

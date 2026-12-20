@@ -4,6 +4,11 @@ const ApiError = require("../utils/apiError");
 const { hashPassword, comparePassword } = require("../utils/password");
 const { signToken } = require("../utils/jwt");
 const { splitFullName, sanitizeUser } = require("../utils/user");
+const {
+  normalizeAddressFields,
+  composeAddress,
+  attachAddressParts,
+} = require("../utils/address");
 const { sendPasswordResetOtp } = require("./mail.service");
 const { listForTradesman } = require("./badge.service");
 const { listByTradesman } = require("./portfolio.service");
@@ -16,7 +21,14 @@ const verifiedResetKey = (userId) => hashOtp(`verified:${userId}`);
 
 const createOtp = () => String(crypto.randomInt(10000, 100000));
 
-const register = async ({ fullName, email, phoneNumber, address, password, role = "USER" }) => {
+const register = async (payload) => {
+  const { fullName, email, phoneNumber, password, role = "USER" } = payload;
+  const addressFields = normalizeAddressFields(payload);
+
+  if (!addressFields.address) {
+    throw new ApiError(400, "Address is required");
+  }
+
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
     throw new ApiError(409, "An account with this email already exists");
@@ -24,31 +36,58 @@ const register = async ({ fullName, email, phoneNumber, address, password, role 
 
   const { firstName, lastName } = splitFullName(fullName);
   const hashed = await hashPassword(password);
+  const location =
+    composeAddress(addressFields) || addressFields.address;
 
-  const user = await prisma.user.create({
-    data: {
-      fullName,
-      firstName,
-      lastName,
-      email,
-      phoneNumber,
-      address,
-      password: hashed,
-      role,
-      tokenBalance: 0,
-      ...(role === "TRADESMAN"
-        ? {
-            tradesmanProfile: {
-              create: {
-                businessName: fullName,
-                location: address,
-              },
+  const baseData = {
+    fullName,
+    firstName,
+    lastName,
+    email,
+    phoneNumber,
+    city: addressFields.city,
+    region: addressFields.region,
+    zipCode: addressFields.zipCode,
+    address: addressFields.address,
+    password: hashed,
+    role,
+    tokenBalance: 0,
+    ...(role === "TRADESMAN"
+      ? {
+          tradesmanProfile: {
+            create: {
+              businessName: fullName,
+              location,
             },
-          }
-        : {}),
-    },
-    include: { tradesmanProfile: true },
-  });
+          },
+        }
+      : {}),
+  };
+
+  let user;
+  try {
+    user = await prisma.user.create({
+      data: {
+        ...baseData,
+        houseNumber: addressFields.houseNumber,
+        streetName: addressFields.streetName,
+      },
+      include: { tradesmanProfile: true },
+    });
+  } catch {
+    user = await prisma.user.create({
+      data: baseData,
+      include: { tradesmanProfile: true },
+    });
+    await prisma.$executeRaw`
+      UPDATE users
+      SET "houseNumber" = ${addressFields.houseNumber},
+          "streetName" = ${addressFields.streetName}
+      WHERE id = ${user.id}
+    `;
+  }
+
+  user = await attachAddressParts(prisma, user);
 
   const token = signToken({ id: user.id, role: user.role });
   return { user: sanitizeUser(user), token };
@@ -75,7 +114,8 @@ const login = async ({ email, password, rememberMe = false }) => {
   }
 
   const token = signToken({ id: user.id, role: user.role }, { rememberMe });
-  return { user: sanitizeUser(user), token };
+  const withAddress = await attachAddressParts(prisma, user);
+  return { user: sanitizeUser(withAddress), token };
 };
 
 const forgotPassword = async ({ email }) => {
@@ -161,7 +201,8 @@ const getMe = async (userId) => {
     throw new ApiError(404, "Account not found");
   }
 
-  const safe = sanitizeUser(user);
+  const withAddress = await attachAddressParts(prisma, user);
+  const safe = sanitizeUser(withAddress);
   if (user.role === "TRADESMAN") {
     safe.badges = await listForTradesman(user.id);
     safe.portfolio = await listByTradesman(user.id);
