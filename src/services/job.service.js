@@ -4,6 +4,7 @@ const { nextJobCode } = require("../utils/jobCode");
 const { toNumber } = require("../utils/user");
 const tokenRuleService = require("./tokenRule.service");
 const { ensureConversation } = require("./conversation.service");
+const { assertKycApproved, attachKycFields } = require("../utils/kyc");
 
 const JOB_UNLOCK_REASONS = ["JOB_VIEW", "QUOTE"];
 const MAX_SUBMITTED_QUOTES = 2;
@@ -208,6 +209,15 @@ const openJobConversation = async (job, tradesmanId) => {
 };
 
 const unlockJobForTradesman = async (job, tradesmanId) => {
+  const tradesman = await attachKycFields(
+    prisma,
+    await prisma.user.findUnique({
+      where: { id: tradesmanId },
+      include: { tradesmanProfile: true },
+    })
+  );
+  assertKycApproved(tradesman);
+
   const existing = await findJobUnlock(prisma, tradesmanId, job.id);
   if (existing) {
     const [user, conversation] = await Promise.all([

@@ -3,6 +3,7 @@ const jobController = require("../controllers/job.controller");
 const quoteController = require("../controllers/quote.controller");
 const { authenticate, optionalAuth } = require("../middlewares/auth.middleware");
 const { authorize } = require("../middlewares/role.middleware");
+const { requireKyc } = require("../middlewares/kyc.middleware");
 const { validate } = require("../middlewares/validate.middleware");
 const {
   createJobValidator,
@@ -30,6 +31,7 @@ router.post(
   "/:id/quotes",
   authenticate,
   authorize("TRADESMAN"),
+  requireKyc,
   uploadJobImages,
   parseQuoteForm,
   jobIdValidator,

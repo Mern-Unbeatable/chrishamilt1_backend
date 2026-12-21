@@ -62,4 +62,9 @@ module.exports = {
   )
     .trim()
     .toLowerCase(),
+  sumsubAppToken: process.env.SUMSUB_APP_TOKEN || "",
+  sumsubSecretKey: process.env.SUMSUB_SECRET_KEY || "",
+  sumsubLevelName: process.env.SUMSUB_LEVEL_NAME || "id-and-liveness",
+  sumsubBaseUrl: process.env.SUMSUB_BASE_URL || "https://api.sumsub.com",
+  sumsubWebhookSecret: process.env.SUMSUB_WEBHOOK_SECRET || "",
 };

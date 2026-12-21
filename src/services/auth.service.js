@@ -12,6 +12,7 @@ const {
 const { sendPasswordResetOtp } = require("./mail.service");
 const { listForTradesman } = require("./badge.service");
 const { listByTradesman } = require("./portfolio.service");
+const { KYC, attachKycFields, setUserKyc } = require("../utils/kyc");
 
 const RESET_OTP_MINUTES = 10;
 
@@ -89,6 +90,13 @@ const register = async (payload) => {
 
   user = await attachAddressParts(prisma, user);
 
+  if (role === "TRADESMAN") {
+    user = await setUserKyc(prisma, user.id, { kycStatus: KYC.PENDING });
+    user = await attachAddressParts(prisma, user);
+  }
+
+  user = await attachKycFields(prisma, user);
+
   const token = signToken({ id: user.id, role: user.role });
   return { user: sanitizeUser(user), token };
 };
@@ -115,7 +123,8 @@ const login = async ({ email, password, rememberMe = false }) => {
 
   const token = signToken({ id: user.id, role: user.role }, { rememberMe });
   const withAddress = await attachAddressParts(prisma, user);
-  return { user: sanitizeUser(withAddress), token };
+  const withKyc = await attachKycFields(prisma, withAddress);
+  return { user: sanitizeUser(withKyc), token };
 };
 
 const forgotPassword = async ({ email }) => {
@@ -202,7 +211,8 @@ const getMe = async (userId) => {
   }
 
   const withAddress = await attachAddressParts(prisma, user);
-  const safe = sanitizeUser(withAddress);
+  const withKyc = await attachKycFields(prisma, withAddress);
+  const safe = sanitizeUser(withKyc);
   if (user.role === "TRADESMAN") {
     safe.badges = await listForTradesman(user.id);
     safe.portfolio = await listByTradesman(user.id);

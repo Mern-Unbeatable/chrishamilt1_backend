@@ -14,6 +14,7 @@ const tokenRuleRoutes = require("./tokenRule.routes");
 const settingsRoutes = require("./settings.routes");
 const badgeRoutes = require("./badge.routes");
 const portfolioRoutes = require("./portfolio.routes");
+const sumsubRoutes = require("./sumsub.routes");
 
 const router = express.Router();
 
@@ -26,6 +27,7 @@ router.use("/token-rules", tokenRuleRoutes);
 router.use("/settings", settingsRoutes);
 router.use("/badges", badgeRoutes);
 router.use("/portfolio", portfolioRoutes);
+router.use("/sumsub", sumsubRoutes);
 router.use("/quotes", quoteRoutes);
 router.use("/bookings", bookingRoutes);
 router.use("/reviews", reviewRoutes);

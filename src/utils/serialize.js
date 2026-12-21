@@ -23,6 +23,8 @@ const serializeTradesman = (user) => {
     phoneNumber: safe.phoneNumber,
     email: safe.email,
     tokenBalance: safe.tokenBalance,
+    kycStatus: safe.kycStatus,
+    isVerified: safe.isVerified,
     tradesmanProfile: serializeProfile(safe.tradesmanProfile),
   };
 };

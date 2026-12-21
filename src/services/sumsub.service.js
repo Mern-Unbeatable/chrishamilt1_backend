@@ -1,0 +1,254 @@
+const crypto = require("crypto");
+const prisma = require("../config/prisma");
+const env = require("../config/env");
+const ApiError = require("../utils/apiError");
+const { KYC, normalizeKycStatus, setUserKyc, attachKycFields } = require("../utils/kyc");
+
+const TOKEN_TTL_SECS = 1200;
+
+const requireConfig = () => {
+  if (!env.sumsubAppToken || !env.sumsubSecretKey) {
+    throw new ApiError(503, "Identity verification is not configured");
+  }
+};
+
+const signedRequest = async (method, path, body) => {
+  requireConfig();
+
+  const payload = body === undefined || body === null ? "" : JSON.stringify(body);
+  const ts = Math.floor(Date.now() / 1000).toString();
+  const signature = crypto
+    .createHmac("sha256", env.sumsubSecretKey)
+    .update(ts + method.toUpperCase() + path + payload)
+    .digest("hex");
+
+  const response = await fetch(`${env.sumsubBaseUrl}${path}`, {
+    method,
+    headers: {
+      Accept: "application/json",
+      ...(payload ? { "Content-Type": "application/json" } : {}),
+      "X-App-Token": env.sumsubAppToken,
+      "X-App-Access-Ts": ts,
+      "X-App-Access-Sig": signature,
+    },
+    body: payload || undefined,
+  });
+
+  const text = await response.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = { raw: text };
+  }
+
+  if (!response.ok) {
+    const message =
+      data?.description ||
+      data?.errorName ||
+      data?.message ||
+      `Sumsub request failed (${response.status})`;
+    throw new ApiError(response.status === 401 ? 502 : 502, message);
+  }
+
+  return data;
+};
+
+const createApplicant = async (user) => {
+  const levelName = encodeURIComponent(env.sumsubLevelName);
+  const body = {
+    externalUserId: user.id,
+    email: user.email,
+    phone: user.phoneNumber || undefined,
+    fixedInfo: {
+      firstName: user.firstName || user.fullName?.split(" ")[0] || undefined,
+      lastName: user.lastName || undefined,
+    },
+  };
+
+  return signedRequest("POST", `/resources/applicants?levelName=${levelName}`, body);
+};
+
+const requestAccessToken = async (user) => {
+  const payload = {
+    userId: user.id,
+    levelName: env.sumsubLevelName,
+    ttlInSecs: TOKEN_TTL_SECS,
+  };
+
+  try {
+    return await signedRequest("POST", "/resources/accessTokens/sdk", payload);
+  } catch {
+    const query = new URLSearchParams({
+      userId: user.id,
+      levelName: env.sumsubLevelName,
+      ttlInSecs: String(TOKEN_TTL_SECS),
+    });
+    return signedRequest("POST", `/resources/accessTokens?${query.toString()}`);
+  }
+};
+
+const getAccessToken = async (user) => {
+  if (user.role !== "TRADESMAN") {
+    throw new ApiError(403, "Only tradesmen need identity verification");
+  }
+
+  requireConfig();
+
+  let current = await attachKycFields(prisma, user);
+
+  if (!current.sumsubApplicantId) {
+    try {
+      const applicant = await createApplicant(current);
+      const applicantId = applicant?.id || applicant?.applicantId || null;
+      if (applicantId) {
+        current = await setUserKyc(prisma, current.id, {
+          sumsubApplicantId: applicantId,
+          kycStatus:
+            normalizeKycStatus(current) === KYC.APPROVED ? KYC.APPROVED : KYC.PENDING,
+        });
+      }
+    } catch {
+      // Access token can still create the applicant on first SDK launch.
+    }
+  }
+
+  if (normalizeKycStatus(current) === KYC.REJECTED) {
+    current = await setUserKyc(prisma, current.id, { kycStatus: KYC.PENDING });
+  } else if (normalizeKycStatus(current) === KYC.NOT_REQUIRED) {
+    current = await setUserKyc(prisma, current.id, { kycStatus: KYC.PENDING });
+  }
+
+  const tokenPayload = await requestAccessToken(current);
+  const token = tokenPayload?.token || tokenPayload?.accessToken;
+  if (!token) {
+    throw new ApiError(502, "Could not start identity verification");
+  }
+
+  return {
+    token,
+    userId: current.id,
+    kycStatus: normalizeKycStatus(current),
+    levelName: env.sumsubLevelName,
+  };
+};
+
+const getStatus = async (user) => {
+  const current = await attachKycFields(prisma, user);
+  return {
+    kycStatus: normalizeKycStatus(current),
+    applicantId: current.sumsubApplicantId || null,
+    reviewedAt: current.kycReviewedAt || null,
+    isVerified: Boolean(current.tradesmanProfile?.isVerified),
+  };
+};
+
+const digestMatches = (rawBody, headerDigest, algorithm) => {
+  if (!headerDigest || !rawBody) return false;
+  const secret = env.sumsubWebhookSecret || env.sumsubSecretKey;
+  if (!secret) return false;
+
+  const algo = String(algorithm || "HMAC_SHA256_HEX").toUpperCase();
+  const hmacAlgo = algo.includes("SHA1") ? "sha1" : "sha256";
+  const expected = crypto.createHmac(hmacAlgo, secret).update(rawBody).digest("hex");
+
+  const a = Buffer.from(String(headerDigest).toLowerCase());
+  const b = Buffer.from(expected.toLowerCase());
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+};
+
+const mapReviewToStatus = (payload) => {
+  const type = String(payload?.type || "");
+  const answer = String(
+    payload?.reviewResult?.reviewAnswer || payload?.reviewAnswer || ""
+  ).toUpperCase();
+
+  if (answer === "GREEN") return KYC.APPROVED;
+  if (answer === "RED") return KYC.REJECTED;
+  if (type === "applicantPending" || type === "applicantOnHold") return KYC.PENDING;
+  if (type === "applicantCreated") return KYC.PENDING;
+  return null;
+};
+
+const handleWebhook = async (payload, headers, rawBody) => {
+  requireConfig();
+
+  const digest =
+    headers["x-payload-digest"] || headers["X-Payload-Digest"];
+  const algorithm =
+    headers["x-payload-digest-alg"] || headers["X-Payload-Digest-Alg"];
+
+  const mustVerify = env.nodeEnv === "production" || Boolean(digest);
+  if (mustVerify && !digestMatches(rawBody, digest, algorithm)) {
+    throw new ApiError(401, "Invalid webhook signature");
+  }
+
+  const applicantId = payload?.applicantId || payload?.applicant?.id || null;
+  const externalUserId = payload?.externalUserId || payload?.applicant?.externalUserId || null;
+  const nextStatus = mapReviewToStatus(payload);
+
+  if (!nextStatus) {
+    return { ignored: true };
+  }
+
+  let user = null;
+  if (externalUserId) {
+    user = await prisma.user.findUnique({
+      where: { id: externalUserId },
+      include: { tradesmanProfile: true },
+    });
+  }
+  if (!user && applicantId) {
+    try {
+      user = await prisma.user.findFirst({
+        where: { sumsubApplicantId: applicantId },
+        include: { tradesmanProfile: true },
+      });
+    } catch {
+      const rows = await prisma.$queryRaw`
+        SELECT id FROM users WHERE "sumsubApplicantId" = ${applicantId} LIMIT 1
+      `;
+      if (rows?.[0]?.id) {
+        user = await prisma.user.findUnique({
+          where: { id: rows[0].id },
+          include: { tradesmanProfile: true },
+        });
+      }
+    }
+  }
+
+  if (!user || user.role !== "TRADESMAN") {
+    return { ignored: true };
+  }
+
+  const data = {
+    kycStatus: nextStatus,
+    sumsubApplicantId: applicantId || user.sumsubApplicantId || undefined,
+    kycReviewedAt: nextStatus === KYC.PENDING ? undefined : new Date(),
+  };
+
+  await setUserKyc(prisma, user.id, data);
+
+  if (nextStatus === KYC.APPROVED) {
+    await prisma.tradesmanProfile.updateMany({
+      where: { userId: user.id },
+      data: { isVerified: true },
+    });
+  }
+
+  if (nextStatus === KYC.REJECTED) {
+    await prisma.tradesmanProfile.updateMany({
+      where: { userId: user.id },
+      data: { isVerified: false },
+    });
+  }
+
+  return { userId: user.id, kycStatus: nextStatus };
+};
+
+module.exports = {
+  getAccessToken,
+  getStatus,
+  handleWebhook,
+};

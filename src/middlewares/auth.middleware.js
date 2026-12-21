@@ -1,6 +1,7 @@
 const { verifyToken } = require("../utils/jwt");
 const ApiError = require("../utils/apiError");
 const prisma = require("../config/prisma");
+const { attachKycFields } = require("../utils/kyc");
 
 const authenticate = async (req, res, next) => {
   try {
@@ -25,7 +26,7 @@ const authenticate = async (req, res, next) => {
       throw new ApiError(403, "Account is suspended");
     }
 
-    req.user = user;
+    req.user = await attachKycFields(prisma, user);
     next();
   } catch (error) {
     if (error.name === "JsonWebTokenError" || error.name === "TokenExpiredError") {
@@ -50,7 +51,8 @@ const optionalAuth = async (req, res, next) => {
       where: { id: decoded.id },
       include: { tradesmanProfile: true },
     });
-    req.user = user && user.status === "ACTIVE" ? user : null;
+    req.user =
+      user && user.status === "ACTIVE" ? await attachKycFields(prisma, user) : null;
   } catch {
     req.user = null;
   }

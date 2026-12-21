@@ -9,6 +9,7 @@ const {
   MAX_SUBMITTED_QUOTES,
   unlockJobForTradesman,
 } = require("./job.service");
+const { assertKycApproved, attachKycFields } = require("../utils/kyc");
 
 const quoteInclude = {
   images: true,
@@ -76,6 +77,12 @@ const assertCanViewQuote = (quote, viewer) => {
 };
 
 const createQuote = async (tradesmanId, jobId, payload) => {
+  const tradesman = await attachKycFields(
+    prisma,
+    await prisma.user.findUnique({ where: { id: tradesmanId } })
+  );
+  assertKycApproved(tradesman);
+
   const job = await prisma.job.findUnique({ where: { id: jobId } });
   if (!job) {
     throw new ApiError(404, "Job not found");

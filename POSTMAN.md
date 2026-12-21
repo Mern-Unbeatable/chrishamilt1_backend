@@ -61,6 +61,7 @@ Authorization: Bearer {{userToken}}
 11. Check dashboard, bookings, my jobs, admin lists
 12. Admin creates badges → tradesman selects multiple → see `POSTMAN_BADGES.md`
 13. Tradesman uploads portfolio photos → anyone can view → see `POSTMAN_PORTFOLIO.md`
+14. Tradesman KYC (Sumsub) after register → see `POSTMAN_SUMSUB.md`
 
 ---
 
@@ -1433,7 +1434,7 @@ PUT {{baseUrl}}/api/admin/settings/contact
 |---|---|
 | Anyone | Welcome, health, browse jobs, list categories, public reviews |
 | USER | Post jobs, view own quotes, hire, bookings, review, chat with tradesman |
-| TRADESMAN | Buy tokens, view job details (deducts tokens once), quote, my quotes, my jobs, dashboard, earnings, reply to reviews, chat with customer, select profile badges |
+| TRADESMAN | Buy tokens, view job details (deducts tokens once), quote, my quotes, my jobs, dashboard, earnings, reply to reviews, chat with customer, select profile badges. Job buy + quotes require Sumsub KYC `APPROVED` |
 | ADMIN | Dashboard, categories, customers/tradesmen, token packages, token rules, footer contact, badges, suspend, delete user, grant tokens, view chats |
 
 ---

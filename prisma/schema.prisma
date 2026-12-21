@@ -18,6 +18,13 @@ enum AccountStatus {
   SUSPENDED
 }
 
+enum KycStatus {
+  NOT_REQUIRED
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum JobStatus {
   OPEN
   ACCEPTED
@@ -73,6 +80,9 @@ model User {
   tokenBalance          Int           @default(0)
   passwordResetToken    String?
   passwordResetExpires  DateTime?
+  kycStatus             KycStatus     @default(NOT_REQUIRED)
+  sumsubApplicantId     String?
+  kycReviewedAt         DateTime?
   createdAt             DateTime      @default(now())
   updatedAt             DateTime      @updatedAt
 
@@ -97,6 +107,8 @@ model User {
   @@index([role])
   @@index([status])
   @@index([passwordResetToken])
+  @@index([kycStatus])
+  @@index([sumsubApplicantId])
   @@map("users")
 }
 

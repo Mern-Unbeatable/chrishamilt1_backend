@@ -24,6 +24,8 @@ const sanitizeUser = (user) => {
     streetName: user.streetName || "",
     county: user.region || "",
     postcode: user.zipCode || "",
+    kycStatus: user.kycStatus || (user.role === "TRADESMAN" ? "APPROVED" : "NOT_REQUIRED"),
+    isVerified: Boolean(user.tradesmanProfile?.isVerified || user.kycStatus === "APPROVED"),
     isPrimaryAdmin: isPrimaryAdmin(user),
   };
 };
