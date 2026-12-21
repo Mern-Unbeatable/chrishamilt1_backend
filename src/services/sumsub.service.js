@@ -143,19 +143,34 @@ const getStatus = async (user) => {
   };
 };
 
-const digestMatches = (rawBody, headerDigest, algorithm) => {
-  if (!headerDigest || !rawBody) return false;
-  const secret = env.sumsubWebhookSecret || env.sumsubSecretKey;
-  if (!secret) return false;
-
-  const algo = String(algorithm || "HMAC_SHA256_HEX").toUpperCase();
-  const hmacAlgo = algo.includes("SHA1") ? "sha1" : "sha256";
-  const expected = crypto.createHmac(hmacAlgo, secret).update(rawBody).digest("hex");
-
+const digestEquals = (headerDigest, expectedHex) => {
   const a = Buffer.from(String(headerDigest).toLowerCase());
-  const b = Buffer.from(expected.toLowerCase());
+  const b = Buffer.from(String(expectedHex).toLowerCase());
   if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
+};
+
+const digestMatches = (rawBody, headerDigest, algorithm) => {
+  if (!headerDigest || !rawBody) return false;
+
+  const secrets = [env.sumsubWebhookSecret, env.sumsubSecretKey].filter(Boolean);
+  if (!secrets.length) return false;
+
+  const algo = String(algorithm || "").toUpperCase();
+  const hashes = algo.includes("SHA512")
+    ? ["sha512"]
+    : algo.includes("SHA1")
+      ? ["sha1"]
+      : algo.includes("SHA256")
+        ? ["sha256"]
+        : ["sha256", "sha1", "sha512"];
+
+  return secrets.some((secret) =>
+    hashes.some((hash) => {
+      const expected = crypto.createHmac(hash, secret).update(rawBody).digest("hex");
+      return digestEquals(headerDigest, expected);
+    })
+  );
 };
 
 const mapReviewToStatus = (payload) => {
