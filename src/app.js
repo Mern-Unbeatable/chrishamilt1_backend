@@ -21,6 +21,25 @@ app.use(
     credentials: true,
   })
 );
+
+const sumsubController = require("./controllers/sumsub.controller");
+app.post(
+  "/api/sumsub/webhook",
+  express.raw({ type: () => true, limit: "2mb" }),
+  (req, res, next) => {
+    req.rawBody = Buffer.isBuffer(req.body)
+      ? req.body
+      : Buffer.from(String(req.body || ""), "utf8");
+    try {
+      req.body = req.rawBody.length ? JSON.parse(req.rawBody.toString("utf8")) : {};
+    } catch {
+      req.body = {};
+    }
+    next();
+  },
+  sumsubController.webhook
+);
+
 app.use(
   express.json({
     limit: "2mb",

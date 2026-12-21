@@ -133,8 +133,81 @@ const getAccessToken = async (user) => {
   };
 };
 
-const getStatus = async (user) => {
+const fetchApplicant = async ({ applicantId, externalUserId }) => {
+  if (applicantId) {
+    try {
+      return await signedRequest("GET", `/resources/applicants/${applicantId}/one`);
+    } catch {
+      // Fall through to external user lookup.
+    }
+  }
+  if (externalUserId) {
+    return signedRequest(
+      "GET",
+      `/resources/applicants/-;externalUserId=${encodeURIComponent(externalUserId)}/one`
+    );
+  }
+  return null;
+};
+
+const mapApplicantToStatus = (applicant) => {
+  if (!applicant) return null;
+  const answer = String(
+    applicant.review?.reviewResult?.reviewAnswer ||
+      applicant.reviewResult?.reviewAnswer ||
+      ""
+  ).toUpperCase();
+  if (answer === "GREEN") return KYC.APPROVED;
+  if (answer === "RED") return KYC.REJECTED;
+  return null;
+};
+
+const applyKycStatus = async (user, nextStatus, applicantId) => {
+  if (!user || user.role !== "TRADESMAN" || !nextStatus) return user;
+
+  await setUserKyc(prisma, user.id, {
+    kycStatus: nextStatus,
+    sumsubApplicantId: applicantId || user.sumsubApplicantId || undefined,
+    kycReviewedAt: nextStatus === KYC.PENDING ? undefined : new Date(),
+  });
+
+  if (nextStatus === KYC.APPROVED || nextStatus === KYC.REJECTED) {
+    await prisma.tradesmanProfile.updateMany({
+      where: { userId: user.id },
+      data: { isVerified: nextStatus === KYC.APPROVED },
+    });
+  }
+
+  return attachKycFields(
+    prisma,
+    await prisma.user.findUnique({
+      where: { id: user.id },
+      include: { tradesmanProfile: true },
+    })
+  );
+};
+
+const syncKycFromSumsub = async (user) => {
   const current = await attachKycFields(prisma, user);
+  if (!current || current.role !== "TRADESMAN") return current;
+  if (normalizeKycStatus(current) === KYC.APPROVED) return current;
+
+  try {
+    const applicant = await fetchApplicant({
+      applicantId: current.sumsubApplicantId,
+      externalUserId: current.id,
+    });
+    const nextStatus = mapApplicantToStatus(applicant);
+    const applicantId = applicant?.id || applicant?.applicantId || current.sumsubApplicantId;
+    if (!nextStatus) return current;
+    return applyKycStatus(current, nextStatus, applicantId);
+  } catch {
+    return current;
+  }
+};
+
+const getStatus = async (user) => {
+  const current = await syncKycFromSumsub(user);
   return {
     kycStatus: normalizeKycStatus(current),
     applicantId: current.sumsubApplicantId || null,
@@ -186,79 +259,63 @@ const mapReviewToStatus = (payload) => {
   return null;
 };
 
+const findTradesmanForWebhook = async (externalUserId, applicantId) => {
+  if (externalUserId) {
+    const user = await prisma.user.findUnique({
+      where: { id: externalUserId },
+      include: { tradesmanProfile: true },
+    });
+    if (user) return user;
+  }
+  if (!applicantId) return null;
+  try {
+    return await prisma.user.findFirst({
+      where: { sumsubApplicantId: applicantId },
+      include: { tradesmanProfile: true },
+    });
+  } catch {
+    const rows = await prisma.$queryRaw`
+      SELECT id FROM users WHERE "sumsubApplicantId" = ${applicantId} LIMIT 1
+    `;
+    if (!rows?.[0]?.id) return null;
+    return prisma.user.findUnique({
+      where: { id: rows[0].id },
+      include: { tradesmanProfile: true },
+    });
+  }
+};
+
 const handleWebhook = async (payload, headers, rawBody) => {
   requireConfig();
 
-  const digest =
-    headers["x-payload-digest"] || headers["X-Payload-Digest"];
-  const algorithm =
-    headers["x-payload-digest-alg"] || headers["X-Payload-Digest-Alg"];
-
-  const mustVerify = env.nodeEnv === "production" || Boolean(digest);
-  if (mustVerify && !digestMatches(rawBody, digest, algorithm)) {
-    throw new ApiError(401, "Invalid webhook signature");
-  }
+  const digest = headers["x-payload-digest"] || headers["X-Payload-Digest"];
+  const algorithm = headers["x-payload-digest-alg"] || headers["X-Payload-Digest-Alg"];
+  const signed = digestMatches(rawBody, digest, algorithm);
 
   const applicantId = payload?.applicantId || payload?.applicant?.id || null;
   const externalUserId = payload?.externalUserId || payload?.applicant?.externalUserId || null;
-  const nextStatus = mapReviewToStatus(payload);
+
+  let nextStatus = signed ? mapReviewToStatus(payload) : null;
+
+  if (!nextStatus) {
+    try {
+      const applicant = await fetchApplicant({ applicantId, externalUserId });
+      nextStatus = mapApplicantToStatus(applicant) || mapReviewToStatus(payload);
+    } catch {
+      nextStatus = signed ? mapReviewToStatus(payload) : null;
+    }
+  }
 
   if (!nextStatus) {
     return { ignored: true };
   }
 
-  let user = null;
-  if (externalUserId) {
-    user = await prisma.user.findUnique({
-      where: { id: externalUserId },
-      include: { tradesmanProfile: true },
-    });
-  }
-  if (!user && applicantId) {
-    try {
-      user = await prisma.user.findFirst({
-        where: { sumsubApplicantId: applicantId },
-        include: { tradesmanProfile: true },
-      });
-    } catch {
-      const rows = await prisma.$queryRaw`
-        SELECT id FROM users WHERE "sumsubApplicantId" = ${applicantId} LIMIT 1
-      `;
-      if (rows?.[0]?.id) {
-        user = await prisma.user.findUnique({
-          where: { id: rows[0].id },
-          include: { tradesmanProfile: true },
-        });
-      }
-    }
-  }
-
+  const user = await findTradesmanForWebhook(externalUserId, applicantId);
   if (!user || user.role !== "TRADESMAN") {
     return { ignored: true };
   }
 
-  const data = {
-    kycStatus: nextStatus,
-    sumsubApplicantId: applicantId || user.sumsubApplicantId || undefined,
-    kycReviewedAt: nextStatus === KYC.PENDING ? undefined : new Date(),
-  };
-
-  await setUserKyc(prisma, user.id, data);
-
-  if (nextStatus === KYC.APPROVED) {
-    await prisma.tradesmanProfile.updateMany({
-      where: { userId: user.id },
-      data: { isVerified: true },
-    });
-  }
-
-  if (nextStatus === KYC.REJECTED) {
-    await prisma.tradesmanProfile.updateMany({
-      where: { userId: user.id },
-      data: { isVerified: false },
-    });
-  }
-
+  await applyKycStatus(user, nextStatus, applicantId);
   return { userId: user.id, kycStatus: nextStatus };
 };
 
@@ -266,4 +323,5 @@ module.exports = {
   getAccessToken,
   getStatus,
   handleWebhook,
+  syncKycFromSumsub,
 };

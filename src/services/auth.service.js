@@ -12,7 +12,8 @@ const {
 const { sendPasswordResetOtp } = require("./mail.service");
 const { listForTradesman } = require("./badge.service");
 const { listByTradesman } = require("./portfolio.service");
-const { KYC, attachKycFields, setUserKyc } = require("../utils/kyc");
+const { KYC, attachKycFields, setUserKyc, normalizeKycStatus } = require("../utils/kyc");
+const { syncKycFromSumsub } = require("./sumsub.service");
 
 const RESET_OTP_MINUTES = 10;
 
@@ -211,7 +212,10 @@ const getMe = async (userId) => {
   }
 
   const withAddress = await attachAddressParts(prisma, user);
-  const withKyc = await attachKycFields(prisma, withAddress);
+  let withKyc = await attachKycFields(prisma, withAddress);
+  if (withKyc.role === "TRADESMAN" && normalizeKycStatus(withKyc) === KYC.PENDING) {
+    withKyc = await syncKycFromSumsub(withKyc);
+  }
   const safe = sanitizeUser(withKyc);
   if (user.role === "TRADESMAN") {
     safe.badges = await listForTradesman(user.id);
